@@ -56,6 +56,9 @@ class MainActivity : Activity() {
         City("بنها - القليوبية", 30.4667, 31.1833)
     )
 
+    private var gpsCity: City? = null
+    private lateinit var locationStatus: TextView
+    private var locationSignal: android.os.CancellationSignal? = null
     private lateinit var countdown: TextView
     private lateinit var nextName: TextView
     private lateinit var prayerList: LinearLayout
@@ -91,6 +94,21 @@ class MainActivity : Activity() {
             setSelection(prefs.getInt("city", 0).coerceIn(0, cities.lastIndex))
         }
         root.addView(citySelect)
+        locationStatus = text("الموقع: اختيار يدوي", 15f)
+        root.addView(locationStatus)
+        root.addView(android.widget.Button(this).apply {
+            text = "حدد موقعي تلقائيًا"
+            setOnClickListener { locate() }
+        })
+        root.addView(android.widget.Button(this).apply {
+            text = "العودة إلى المحافظة المختارة"
+            setOnClickListener {
+                locationSignal?.cancel()
+                gpsCity = null
+                locationStatus.text = "الموقع: اختيار يدوي"
+                showTimes()
+            }
+        })
         hanafi = Switch(this).apply {
             text = "حساب العصر: المذهب الحنفي"
             textSize = 16f
@@ -122,6 +140,81 @@ class MainActivity : Activity() {
         showTimes()
     }
 
+    private fun locate() {
+        val fine = android.Manifest.permission.ACCESS_FINE_LOCATION
+        val coarse = android.Manifest.permission.ACCESS_COARSE_LOCATION
+        if (checkSelfPermission(fine) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(coarse) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(fine, coarse), 41)
+            return
+        }
+        val manager = getSystemService(android.location.LocationManager::class.java)
+        val provider = if (checkSelfPermission(fine) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            manager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER))
+            android.location.LocationManager.GPS_PROVIDER
+        else android.location.LocationManager.NETWORK_PROVIDER
+        if (!manager.isProviderEnabled(provider)) {
+            locationStatus.text = "فعّل الموقع في إعدادات الهاتف ثم حاول مجددًا"
+            return
+        }
+        locationStatus.text = "جارٍ تحديد الموقع..."
+        locationSignal?.cancel()
+        val signal = android.os.CancellationSignal()
+        locationSignal = signal
+        fun accept(location: android.location.Location?) {
+            if (signal.isCanceled || isDestroyed) return
+            if (location == null) {
+                locationStatus.text = "تعذر تحديد الموقع؛ اختر المحافظة أو حاول مجددًا"
+                return
+            }
+            gpsCity = City("موقعي", location.latitude, location.longitude)
+            locationStatus.text = String.format(Locale.US, "الموقع: %.4f, %.4f", location.latitude, location.longitude)
+            showTimes()
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                manager.getCurrentLocation(provider, signal, mainExecutor) { accept(it) }
+            } else {
+                val listener = object : android.location.LocationListener {
+                    override fun onLocationChanged(location: android.location.Location) {
+                        manager.removeUpdates(this)
+                        accept(location)
+                    }
+                    override fun onProviderEnabled(provider: String) {}
+                    override fun onProviderDisabled(provider: String) {}
+                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                }
+                signal.setOnCancelListener { manager.removeUpdates(listener) }
+                manager.requestSingleUpdate(provider, listener, android.os.Looper.getMainLooper())
+            }
+            refreshHandler.postDelayed({
+                if (!signal.isCanceled && locationSignal === signal &&
+                    locationStatus.text == "جارٍ تحديد الموقع...") {
+                    signal.cancel()
+                    locationStatus.text = "انتهت مهلة تحديد الموقع؛ حاول مجددًا"
+                }
+            }, 30000L)
+        } catch (e: SecurityException) {
+            locationStatus.text = "لم يتم منح إذن الموقع"
+        } catch (e: IllegalArgumentException) {
+            locationStatus.text = "خدمة الموقع غير متاحة"
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 41) {
+            if (grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) locate()
+            else locationStatus.text = "يمكنك اختيار المحافظة يدويًا دون إذن الموقع"
+        }
+    }
+
+    override fun onDestroy() {
+        locationSignal?.cancel()
+        refreshHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
     private fun text(value: String, size: Float, color: Int = Color.WHITE) = TextView(this).apply {
         text = value
         textSize = size
@@ -130,7 +223,7 @@ class MainActivity : Activity() {
     }
 
     private fun schedule(date: Calendar): List<Pair<String, Date>> {
-        val city = cities[citySelect.selectedItemPosition.coerceIn(0, cities.lastIndex)]
+        val city = gpsCity ?: cities[citySelect.selectedItemPosition.coerceIn(0, cities.lastIndex)]
         val params = CalculationMethod.EGYPTIAN.parameters
         params.madhab = if (hanafi.isChecked) Madhab.HANAFI else Madhab.SHAFI
         val dateParts = DateComponents(date.get(Calendar.YEAR), date.get(Calendar.MONTH) + 1, date.get(Calendar.DAY_OF_MONTH))
