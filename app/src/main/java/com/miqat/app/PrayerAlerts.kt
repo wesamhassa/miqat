@@ -67,7 +67,7 @@ object PrayerAlerts {
             val prayers = arrayOf(p.fajr, p.dhuhr, p.asr, p.maghrib, p.isha)
             for (i in names.indices) {
                 val at = prayers[i].time
-                if (at > now) schedule(manager, prayerPending(context, offset * 5 + i, names[i]), at)
+                if (at > now) schedule(manager, prayerPending(context, offset * 5 + i, names[i], at), at)
             }
         }
         val tomorrow = Calendar.getInstance(zone).apply {
@@ -87,11 +87,12 @@ object PrayerAlerts {
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
     }
 
-    private fun prayerPending(context: Context, requestCode: Int, name: String = ""): PendingIntent {
+    private fun prayerPending(context: Context, requestCode: Int, name: String = "", at: Long = 0L): PendingIntent {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             action = ACTION_PRAYER
             putExtra("prayer_name", name)
             putExtra("request_code", requestCode)
+            putExtra("scheduled_at", at)
         }
         return PendingIntent.getBroadcast(context, requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -110,6 +111,18 @@ object PrayerAlerts {
                 if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .getBoolean("alerts_enabled", false)) return
                 val name = intent.getStringExtra("prayer_name") ?: return
+                if (name !in names) return
+                val scheduledAt = intent.getLongExtra("scheduled_at", 0L)
+                val now = System.currentTimeMillis()
+                // Avoid playing stale or early alarms after clock changes or delayed delivery.
+                if (scheduledAt <= 0L || now < scheduledAt || now - scheduledAt > 10 * 60_000L) {
+                    reschedule(context)
+                    return
+                }
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val deliveredKey = "delivered_$name"
+                if (prefs.getLong(deliveredKey, 0L) == scheduledAt) return
+                prefs.edit().putLong(deliveredKey, scheduledAt).apply()
                 try {
                     context.startForegroundService(Intent(context, AlarmSoundService::class.java).putExtra("adhan",true).putExtra("title", "حان وقت صلاة $name").putExtra("sound", context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(if (name == "الفجر") "fajr_sound" else "prayer_sound", null)))
                     return
