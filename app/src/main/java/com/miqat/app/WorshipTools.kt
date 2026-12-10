@@ -35,6 +35,13 @@ object WorshipTools {
         update()
         root.addView(direction)
         root.addView(Button(context).apply { text = "تحديث اتجاه القبلة"; setOnClickListener { update() } })
+        root.addView(Button(context).apply {
+            text = "فتح بوصلة القبلة"
+            setOnClickListener {
+                val (lat,lon) = coordinates()
+                context.startActivity(android.content.Intent(context,QiblaActivity::class.java).putExtra("lat",lat).putExtra("lon",lon))
+            }
+        })
         root.addView(label("السبحة الإلكترونية",24f))
         val count = label(prefs.getInt("count",0).toString(),36f)
         root.addView(count)
