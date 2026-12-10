@@ -30,6 +30,7 @@ class AlarmSoundService : Service() {
         handler.removeCallbacksAndMessages(null)
         player?.release(); player=null
         val fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val fullAdhan = intent?.getBooleanExtra("adhan",false) == true && intent.getStringExtra("sound") != null
         val chosen = intent?.getStringExtra("sound")?.let { Uri.parse(it) } ?: fallback
         for (uri in listOf(chosen,fallback).distinct()) {
             val p = MediaPlayer()
@@ -37,13 +38,14 @@ class AlarmSoundService : Service() {
                 p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                 p.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK)
                 p.setDataSource(this,uri)
-                p.isLooping = true
+                p.isLooping = !fullAdhan
+                p.setOnCompletionListener { stopSelf() }
                 p.setOnPreparedListener { it.start() }
                 p.setOnErrorListener { _,_,_ -> stopSelf(); true }
                 p.prepareAsync(); player=p; break
             } catch (_: Exception) { p.release() }
         }
-        handler.postDelayed({stopSelf()},120000)
+        handler.postDelayed({stopSelf()},if(fullAdhan) 900000L else 120000L)
         return START_NOT_STICKY
     }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); player?.release(); player=null; stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy() }
