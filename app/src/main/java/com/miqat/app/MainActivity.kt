@@ -24,6 +24,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 class MainActivity : Activity() {
+    private var preview: android.media.MediaPlayer? = null
     private var themeIndex = 0
     private val zone = TimeZone.getTimeZone("Africa/Cairo")
     private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -161,6 +162,56 @@ class MainActivity : Activity() {
             }
         }
         PrayerAlerts.createChannel(this)
+        val alarmPrefs = CustomAlarm.prefs(this)
+        root.addView(text("المنبه الشخصي", 24f))
+        root.addView(android.widget.Button(this).apply {
+            text = String.format(Locale.US, "وقت المنبه %02d:%02d", alarmPrefs.getInt("hour",5), alarmPrefs.getInt("minute",0))
+            setOnClickListener {
+                android.app.TimePickerDialog(this@MainActivity, { _, h, m ->
+                    alarmPrefs.edit().putInt("hour",h).putInt("minute",m).apply()
+                    text = String.format(Locale.US, "وقت المنبه %02d:%02d",h,m)
+                    CustomAlarm.schedule(this@MainActivity)
+                }, alarmPrefs.getInt("hour",5),alarmPrefs.getInt("minute",0),true).show()
+            }
+        })
+        root.addView(android.widget.Button(this).apply {
+            text = "اختيار صوت من الهاتف"
+            setOnClickListener {
+                startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                    type = "audio/*"
+                    addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }, 51)
+            }
+        })
+        root.addView(android.widget.Button(this).apply {
+            text = "معاينة الصوت / إيقاف"
+            setOnClickListener {
+                if (preview != null) { preview?.release(); preview = null }
+                else try {
+                    val uri = alarmPrefs.getString("sound",null)?.let { android.net.Uri.parse(it) } ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                    preview = android.media.MediaPlayer.create(this@MainActivity,uri)
+                    preview?.setOnCompletionListener { it.release(); preview = null }
+                    preview?.start()
+                } catch (_: Exception) { preview?.release(); preview = null }
+            }
+        })
+        root.addView(Switch(this).apply {
+            text = "تفعيل المنبه اليومي"
+            setTextColor(MiqatPalette.primary[themeIndex])
+            isChecked = alarmPrefs.getBoolean("enabled",false)
+            setOnCheckedChangeListener { _, enabled ->
+                alarmPrefs.edit().putBoolean("enabled",enabled).apply()
+                CustomAlarm.schedule(this@MainActivity)
+                if (enabled && android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),43)
+            }
+        })
+        root.addView(android.widget.Button(this).apply {
+            text = "السماح بالمنبه الدقيق"
+            setOnClickListener {
+                if (android.os.Build.VERSION.SDK_INT >= 31) startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + packageName)))
+            }
+        })
         nextName = text("الصلاة القادمة", 22f, MiqatPalette.primary[themeIndex]).apply { gravity = Gravity.CENTER }
         root.addView(nextName)
         countdown = text("--:--:--", 36f).apply {
@@ -190,6 +241,20 @@ class MainActivity : Activity() {
         saveCityCoordinates()
         PrayerAlerts.reschedule(this@MainActivity)
         showTimes()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == 51 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                CustomAlarm.prefs(this).edit().putString("sound",uri.toString()).apply()
+                android.widget.Toast.makeText(this,"تم حفظ الصوت",android.widget.Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(this,"تعذر حفظ الصوت",android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun saveCityCoordinates() {
@@ -286,6 +351,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         locationSignal?.cancel()
+        preview?.release()
+        preview = null
         refreshHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -341,6 +408,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        CustomAlarm.schedule(this)
         refreshHandler.removeCallbacks(ticker)
         refreshHandler.post(ticker)
     }
