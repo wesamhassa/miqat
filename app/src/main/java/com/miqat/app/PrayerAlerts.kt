@@ -111,7 +111,7 @@ object PrayerAlerts {
                         .getBoolean("alerts_enabled", false)) return
                 val name = intent.getStringExtra("prayer_name") ?: return
                 try {
-                    context.startForegroundService(Intent(context, AlarmSoundService::class.java).putExtra("title", "حان وقت صلاة $name"))
+                    context.startForegroundService(Intent(context, AlarmSoundService::class.java).putExtra("title", "حان وقت صلاة $name").putExtra("sound", context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(if (name == "الفجر") "fajr_sound" else "prayer_sound", null)))
                     return
                 } catch (_: Exception) {}
                 if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
