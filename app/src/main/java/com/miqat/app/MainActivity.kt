@@ -97,6 +97,10 @@ class MainActivity : Activity() {
         root.addView(citySelect)
         locationStatus = text("الموقع: اختيار يدوي", 15f)
         root.addView(locationStatus)
+        if (prefs.getBoolean("gps_enabled", false)) {
+            gpsCity = City("موقعي", prefs.getFloat("gps_lat", 0f).toDouble(), prefs.getFloat("gps_lon", 0f).toDouble())
+            locationStatus.text = "الموقع: آخر موقع محفوظ"
+        }
         root.addView(android.widget.Button(this).apply {
             text = "حدد موقعي تلقائيًا"
             setOnClickListener { locate() }
