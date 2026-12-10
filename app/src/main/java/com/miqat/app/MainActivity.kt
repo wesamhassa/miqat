@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     private lateinit var prayerList: LinearLayout
     private lateinit var citySelect: Spinner
     private lateinit var hanafi: Switch
+    private lateinit var alertsSwitch: Switch
     private val ticker = object : Runnable {
         override fun run() {
             if (::countdown.isInitialized) updateCountdown()
@@ -106,6 +107,9 @@ class MainActivity : Activity() {
                 locationSignal?.cancel()
                 gpsCity = null
                 locationStatus.text = "الموقع: اختيار يدوي"
+                prefs.edit().putBoolean("gps_enabled", false).apply()
+                saveCityCoordinates()
+                PrayerAlerts.reschedule(this)
                 showTimes()
             }
         })
@@ -116,6 +120,26 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("hanafi", false)
         }
         root.addView(hanafi)
+        alertsSwitch = Switch(this).apply {
+            text = "تنبيهات الصلوات الخمس"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("alerts_enabled", false)
+        }
+        root.addView(alertsSwitch)
+        root.addView(text("التنبيهات تستخدم صوت الإشعار الافتراضي، وقد تتأخر بفعل توفير البطارية.", 13f))
+        alertsSwitch.setOnCheckedChangeListener { _, enabled ->
+            if (enabled && android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                alertsSwitch.isChecked = false
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 42)
+            } else {
+                prefs.edit().putBoolean("alerts_enabled", enabled).apply()
+                PrayerAlerts.reschedule(this)
+            }
+        }
+        PrayerAlerts.createChannel(this)
         nextName = text("الصلاة القادمة", 22f, Color.rgb(229, 194, 122)).apply { gravity = Gravity.CENTER }
         root.addView(nextName)
         countdown = text("--:--:--", 36f).apply {
@@ -130,14 +154,29 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                 prefs.edit().putInt("city", position).apply()
+                if (gpsCity == null) {
+                    saveCityCoordinates()
+                    PrayerAlerts.reschedule(this@MainActivity)
+                }
                 showTimes()
             }
         }
         hanafi.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean("hanafi", checked).apply()
+            PrayerAlerts.reschedule(this)
             showTimes()
         }
+        saveCityCoordinates()
+        PrayerAlerts.reschedule(this)
         showTimes()
+    }
+
+    private fun saveCityCoordinates() {
+        val city = cities[citySelect.selectedItemPosition.coerceIn(0, cities.lastIndex)]
+        getSharedPreferences("miqat_settings", MODE_PRIVATE).edit()
+            .putFloat("selected_lat", city.latitude.toFloat())
+            .putFloat("selected_lon", city.longitude.toFloat())
+            .apply()
     }
 
     private fun locate() {
@@ -168,6 +207,12 @@ class MainActivity : Activity() {
                 return
             }
             gpsCity = City("موقعي", location.latitude, location.longitude)
+            getSharedPreferences("miqat_settings", MODE_PRIVATE).edit()
+                .putBoolean("gps_enabled", true)
+                .putFloat("gps_lat", location.latitude.toFloat())
+                .putFloat("gps_lon", location.longitude.toFloat())
+                .apply()
+            PrayerAlerts.reschedule(this)
             locationStatus.text = String.format(Locale.US, "الموقع: %.4f, %.4f", location.latitude, location.longitude)
             showTimes()
         }
@@ -206,6 +251,15 @@ class MainActivity : Activity() {
         if (requestCode == 41) {
             if (grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) locate()
             else locationStatus.text = "يمكنك اختيار المحافظة يدويًا دون إذن الموقع"
+        } else if (requestCode == 42) {
+            val granted = grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+            getSharedPreferences("miqat_settings", MODE_PRIVATE).edit()
+                .putBoolean("alerts_enabled", granted).apply()
+            alertsSwitch.isChecked = granted
+            PrayerAlerts.reschedule(this)
+            if (!granted) android.widget.Toast.makeText(this,
+                "يمكنك تفعيل التنبيهات لاحقًا من إعدادات التطبيق والهاتف",
+                android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
