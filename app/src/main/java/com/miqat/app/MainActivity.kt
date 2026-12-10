@@ -222,6 +222,10 @@ class MainActivity : Activity() {
         root.addView(text("المواقيت محسوبة فلكيًا وفق طريقة الهيئة المصرية للمساحة", 13f))
         prayerList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(prayerList)
+        WorshipTools.add(this, root, MiqatPalette.primary[themeIndex]) {
+            val city = gpsCity ?: cities[citySelect.selectedItemPosition.coerceIn(0, cities.lastIndex)]
+            city.latitude to city.longitude
+        }
         citySelect.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
