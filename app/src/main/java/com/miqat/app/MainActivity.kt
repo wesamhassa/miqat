@@ -113,7 +113,7 @@ class MainActivity : Activity() {
                 locationStatus.text = "الموقع: اختيار يدوي"
                 prefs.edit().putBoolean("gps_enabled", false).apply()
                 saveCityCoordinates()
-                PrayerAlerts.reschedule(this)
+                PrayerAlerts.reschedule(this@MainActivity)
                 showTimes()
             }
         })
@@ -140,7 +140,7 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 42)
             } else {
                 prefs.edit().putBoolean("alerts_enabled", enabled).apply()
-                PrayerAlerts.reschedule(this)
+                PrayerAlerts.reschedule(this@MainActivity)
             }
         }
         PrayerAlerts.createChannel(this)
@@ -167,11 +167,11 @@ class MainActivity : Activity() {
         }
         hanafi.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean("hanafi", checked).apply()
-            PrayerAlerts.reschedule(this)
+            PrayerAlerts.reschedule(this@MainActivity)
             showTimes()
         }
         saveCityCoordinates()
-        PrayerAlerts.reschedule(this)
+        PrayerAlerts.reschedule(this@MainActivity)
         showTimes()
     }
 
@@ -216,7 +216,7 @@ class MainActivity : Activity() {
                 .putFloat("gps_lat", location.latitude.toFloat())
                 .putFloat("gps_lon", location.longitude.toFloat())
                 .apply()
-            PrayerAlerts.reschedule(this)
+            PrayerAlerts.reschedule(this@MainActivity)
             locationStatus.text = String.format(Locale.US, "الموقع: %.4f, %.4f", location.latitude, location.longitude)
             showTimes()
         }
@@ -260,7 +260,7 @@ class MainActivity : Activity() {
             getSharedPreferences("miqat_settings", MODE_PRIVATE).edit()
                 .putBoolean("alerts_enabled", granted).apply()
             alertsSwitch.isChecked = granted
-            PrayerAlerts.reschedule(this)
+            PrayerAlerts.reschedule(this@MainActivity)
             if (!granted) android.widget.Toast.makeText(this,
                 "يمكنك تفعيل التنبيهات لاحقًا من إعدادات التطبيق والهاتف",
                 android.widget.Toast.LENGTH_LONG).show()
