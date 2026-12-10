@@ -28,17 +28,13 @@ object CustomAlarm {
     }
 }
 class CustomAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) {
-        CustomAlarm.schedule(c)
-        if (i.action != "miqat.ALARM" || !CustomAlarm.prefs(c).getBoolean("enabled", false)) return
-        val p = CustomAlarm.prefs(c)
-        val uri = p.getString("sound", null)?.let { Uri.parse(it) } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        val nm = c.getSystemService(NotificationManager::class.java)
-        val channelId = "personal_alarm_" + uri.toString().hashCode()
-        val channel = NotificationChannel(channelId, "منبه ميقات", NotificationManager.IMPORTANCE_HIGH)
-        channel.setSound(uri, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build())
-        nm.createNotificationChannel(channel)
-        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
-        nm.notify(700, Notification.Builder(c, channelId).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("منبه ميقات").setContentText("حان موعد المنبه اليومي").setCategory(Notification.CATEGORY_ALARM).setAutoCancel(true).build())
-    }
+ override fun onReceive(c: Context,i: Intent) {
+ if(i.action != "miqat.SNOOZE") CustomAlarm.schedule(c)
+ if(i.action !in listOf("miqat.ALARM","miqat.SNOOZE") || !CustomAlarm.prefs(c).getBoolean("enabled",false)) return
+ try { c.startForegroundService(Intent(c,AlarmSoundService::class.java).putExtra("sound",CustomAlarm.prefs(c).getString("sound",null)).putExtra("personal",true)) } catch (_: Exception) {
+ val nm=c.getSystemService(NotificationManager::class.java)
+ nm.createNotificationChannel(NotificationChannel("alarm_fallback","تنبيه المنبه",NotificationManager.IMPORTANCE_HIGH))
+ nm.notify(700,Notification.Builder(c,"alarm_fallback").setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("حان موعد المنبه").build())
+ }
+ }
 }
