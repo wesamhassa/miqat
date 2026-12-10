@@ -149,7 +149,7 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("alerts_enabled", false)
         }
         root.addView(alertsSwitch)
-        root.addView(text("التنبيهات تستخدم صوت الإشعار الافتراضي، وقد تتأخر بفعل توفير البطارية.", 13f))
+        root.addView(text("فعّل صلاحية المنبه الدقيق لضبط موعد الرنين. قد يتأخر التنبيه دونها.", 13f))
         alertsSwitch.setOnCheckedChangeListener { _, enabled ->
             if (enabled && android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
@@ -211,6 +211,16 @@ class MainActivity : Activity() {
             setOnClickListener {
                 if (android.os.Build.VERSION.SDK_INT >= 31) startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + packageName)))
             }
+        })
+        root.addView(android.widget.Button(this).apply {
+            text = "اختبار الرنين الآن"
+            setOnClickListener {
+                startForegroundService(android.content.Intent(this@MainActivity,AlarmSoundService::class.java).putExtra("sound",alarmPrefs.getString("sound",null)).putExtra("title","اختبار الرنين"))
+            }
+        })
+        root.addView(android.widget.Button(this).apply {
+            text = "إيقاف الرنين"
+            setOnClickListener { stopService(android.content.Intent(this@MainActivity,AlarmSoundService::class.java)) }
         })
         nextName = text("الصلاة القادمة", 22f, MiqatPalette.primary[themeIndex]).apply { gravity = Gravity.CENTER }
         root.addView(nextName)
@@ -413,6 +423,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         CustomAlarm.schedule(this)
+        PrayerAlerts.reschedule(this)
         refreshHandler.removeCallbacks(ticker)
         refreshHandler.post(ticker)
     }
