@@ -24,6 +24,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 class MainActivity : Activity() {
+    private var themeIndex = 0
     private val zone = TimeZone.getTimeZone("Africa/Cairo")
     private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val cities = listOf(
@@ -77,17 +78,33 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("miqat_settings", MODE_PRIVATE)
+        themeIndex = prefs.getInt("theme_style", 0).coerceIn(0, 3)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 44, 32, 32)
-            setBackgroundColor(Color.rgb(16, 62, 54))
+            setBackgroundColor(MiqatPalette.backgrounds[themeIndex])
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
 
-        root.addView(text("ميقات", 34f, Color.rgb(229, 194, 122)).apply { gravity = Gravity.CENTER })
+        root.addView(text("ميقات", 34f, MiqatPalette.primary[themeIndex]).apply { gravity = Gravity.CENTER })
         root.addView(text("مواقيت الصلاة في مصر", 17f).apply { gravity = Gravity.CENTER })
+        root.addView(text("مظهر التطبيق", 17f))
+        root.addView(Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, MiqatPalette.names)
+            setBackgroundColor(Color.WHITE)
+            setSelection(themeIndex)
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (position != themeIndex) {
+                        prefs.edit().putInt("theme_style", position).apply()
+                        recreate()
+                    }
+                }
+            }
+        })
         root.addView(text("اختر المحافظة والمدينة", 17f))
         citySelect = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, cities.map { it.label })
@@ -120,14 +137,14 @@ class MainActivity : Activity() {
         hanafi = Switch(this).apply {
             text = "حساب العصر: المذهب الحنفي"
             textSize = 16f
-            setTextColor(Color.WHITE)
+            setTextColor(MiqatPalette.primary[themeIndex])
             isChecked = prefs.getBoolean("hanafi", false)
         }
         root.addView(hanafi)
         alertsSwitch = Switch(this).apply {
             text = "تنبيهات الصلوات الخمس"
             textSize = 16f
-            setTextColor(Color.WHITE)
+            setTextColor(MiqatPalette.primary[themeIndex])
             isChecked = prefs.getBoolean("alerts_enabled", false)
         }
         root.addView(alertsSwitch)
@@ -144,7 +161,7 @@ class MainActivity : Activity() {
             }
         }
         PrayerAlerts.createChannel(this)
-        nextName = text("الصلاة القادمة", 22f, Color.rgb(229, 194, 122)).apply { gravity = Gravity.CENTER }
+        nextName = text("الصلاة القادمة", 22f, MiqatPalette.primary[themeIndex]).apply { gravity = Gravity.CENTER }
         root.addView(nextName)
         countdown = text("--:--:--", 36f).apply {
             gravity = Gravity.CENTER
@@ -273,7 +290,7 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun text(value: String, size: Float, color: Int = Color.WHITE) = TextView(this).apply {
+    private fun text(value: String, size: Float, color: Int = MiqatPalette.primary[themeIndex]) = TextView(this).apply {
         text = value
         textSize = size
         setTextColor(color)
