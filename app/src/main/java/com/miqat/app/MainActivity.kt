@@ -175,7 +175,7 @@ class MainActivity : Activity() {
             root.addView(android.widget.Button(this).apply {
                 text = "اختبار " + label
                 setOnClickListener {
-                    startForegroundService(android.content.Intent(this@MainActivity,AlarmSoundService::class.java).putExtra("sound",prefs.getString(key,null)).putExtra("title",label))
+                    startForegroundService(android.content.Intent(this@MainActivity,AlarmSoundService::class.java).putExtra("adhan",true).putExtra("sound",prefs.getString(key,null)).putExtra("title",label))
                 }
             })
         }
