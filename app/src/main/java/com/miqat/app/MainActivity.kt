@@ -161,6 +161,24 @@ class MainActivity : Activity() {
                 PrayerAlerts.reschedule(this@MainActivity)
             }
         }
+        for ((code, label, key) in listOf(52 to "أذان الفجر",53 to "أذان بقية الصلوات").map { Triple(it.first,it.second,if(it.first==52) "fajr_sound" else "prayer_sound") }) {
+            root.addView(android.widget.Button(this).apply {
+                text = "اختيار " + label
+                setOnClickListener {
+                    startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                        type = "audio/*"
+                        addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    },code)
+                }
+            })
+            root.addView(android.widget.Button(this).apply {
+                text = "اختبار " + label
+                setOnClickListener {
+                    startForegroundService(android.content.Intent(this@MainActivity,AlarmSoundService::class.java).putExtra("sound",prefs.getString(key,null)).putExtra("title",label))
+                }
+            })
+        }
         PrayerAlerts.createChannel(this)
         val alarmPrefs = CustomAlarm.prefs(this)
         root.addView(text("المنبه الشخصي", 24f))
@@ -259,6 +277,14 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode in 52..53 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                getSharedPreferences("miqat_settings",MODE_PRIVATE).edit().putString(if(requestCode==52) "fajr_sound" else "prayer_sound",uri.toString()).apply()
+                android.widget.Toast.makeText(this,"تم حفظ صوت الأذان",android.widget.Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) { android.widget.Toast.makeText(this,"تعذر حفظ الصوت",android.widget.Toast.LENGTH_SHORT).show() }
+        }
         if (requestCode == 51 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             try {
