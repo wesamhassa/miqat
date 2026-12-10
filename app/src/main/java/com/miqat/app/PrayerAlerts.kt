@@ -81,8 +81,9 @@ object PrayerAlerts {
     }
 
     private fun schedule(manager: AlarmManager, intent: PendingIntent, at: Long) {
-        // Inexact alarms are intentionally used: no special exact-alarm permission.
-        // Android may defer them due to Doze/battery restrictions.
+        if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) {
+            try { manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent); return } catch (_: SecurityException) {}
+        }
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
     }
 
@@ -108,10 +109,13 @@ object PrayerAlerts {
             ACTION_PRAYER -> {
                 if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .getBoolean("alerts_enabled", false)) return
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-                createChannel(context)
                 val name = intent.getStringExtra("prayer_name") ?: return
+                try {
+                    context.startForegroundService(Intent(context, AlarmSoundService::class.java).putExtra("title", "حان وقت صلاة $name"))
+                    return
+                } catch (_: Exception) {}
+                if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+                createChannel(context)
                 val notification = Notification.Builder(context, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                     .setContentTitle("حان وقت صلاة $name")
