@@ -30,22 +30,48 @@ class AlarmSoundService : Service() {
         handler.removeCallbacksAndMessages(null)
         player?.release(); player=null
         val fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        val fullAdhan = intent?.getBooleanExtra("adhan",false) == true && intent.getStringExtra("sound") != null
-        val chosen = intent?.getStringExtra("sound")?.let { Uri.parse(it) } ?: fallback
-        for (uri in listOf(chosen,fallback).distinct()) {
+        val selected = intent?.getStringExtra("sound")?.let { Uri.parse(it) }
+        val fullAdhan = intent?.getBooleanExtra("adhan", false) == true && selected != null
+        val candidates = listOfNotNull(selected, fallback,
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).distinct()
+        var index = 0
+        var watchdog: Runnable? = null
+        fun tryNext() {
+            watchdog?.let { handler.removeCallbacks(it) }
+            player?.release()
+            player = null
+            if (index >= candidates.size) { stopSelf(startId); return }
+            val uri = candidates[index++]
             val p = MediaPlayer()
+            player = p
+            val isAdhan = fullAdhan && uri == selected
+            fun failed() {
+                if (player !== p) return
+                tryNext()
+            }
             try {
                 p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                p.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK)
-                p.setDataSource(this,uri)
-                p.isLooping = !fullAdhan
-                p.setOnCompletionListener { stopSelf() }
-                p.setOnPreparedListener { it.start() }
-                p.setOnErrorListener { _,_,_ -> stopSelf(); true }
-                p.prepareAsync(); player=p; break
-            } catch (_: Exception) { p.release() }
+                p.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
+                p.setDataSource(this, uri)
+                p.isLooping = !isAdhan
+                p.setOnCompletionListener { if (player === it) stopSelf(startId) }
+                p.setOnErrorListener { _, _, _ -> failed(); true }
+                p.setOnPreparedListener {
+                    if (player === it) {
+                        watchdog?.let { task -> handler.removeCallbacks(task) }
+                        try {
+                            it.start()
+                            handler.postDelayed({ if (player === p) stopSelf(startId) }, if (isAdhan) 900000L else 120000L)
+                        } catch (_: Exception) { failed() }
+                    }
+                }
+                val timeout = Runnable { failed() }
+                watchdog = timeout
+                handler.postDelayed(timeout, 10000L)
+                p.prepareAsync()
+            } catch (_: Exception) { failed() }
         }
-        handler.postDelayed({stopSelf()},if(fullAdhan) 900000L else 120000L)
+        tryNext()
         return START_NOT_STICKY
     }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); player?.release(); player=null; stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy() }
